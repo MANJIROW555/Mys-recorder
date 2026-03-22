@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ECHO — AI Voice Recorder</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#08090d;--bg2:#0e1018;--bg3:#14161f;--bg4:#1a1d28;
+  --surface:#1e2133;--surface2:#252a3a;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.13);
+  --text:#e8eaf0;--muted:#6b7280;--muted2:#9ca3af;
+  --accent:#4f8ef7;--green:#10b981;--red:#ef4444;--amber:#f59e0b;--cyan:#06b6d4;--purple:#8b5cf6;
+  --ff:'Sora',sans-serif;--mono:'JetBrains Mono',monospace;--r:12px;--r2:8px;
+}
+html,body{height:100%;font-family:var(--ff);background:var(--bg);color:var(--text);font-size:14px;overflow:hidden}
+
+/* ── Layout ── */
+.app{display:grid;grid-template-columns:220px 1fr 300px;grid-template-rows:52px 1fr;height:100vh}
+.topbar{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--bg2);border-bottom:1px solid var(--border);z-index:10}
+.sidebar{background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.main{background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.rightbar{background:var(--bg2);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+
+/* ── Topbar ── */
+.logo{font-size:19px;font-weight:700;letter-spacing:-1px;background:linear-gradient(135deg,#4f8ef7,#8b5cf6,#ec4899);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.logo-tag{font-size:10px;background:rgba(16,185,129,0.12);color:var(--green);border:1px solid rgba(16,185,129,0.3);padding:2px 8px;border-radius:20px;font-weight:600;letter-spacing:0.5px}
+.session-input{background:transparent;border:none;color:var(--text);font-family:var(--ff);font-size:13px;font-weight:500;text-align:center;outline:none;flex:1;min-width:0}
+.session-input:focus{border-bottom:1px solid var(--accent)}
+.timer{font-family:var(--mono);font-size:15px;color:var(--cyan);letter-spacing:2px}
+.rec-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);flex-shrink:0;transition:all 0.3s}
+.rec-dot.on{background:var(--red);animation:pd 1.2s infinite}
+.rec-dot.paused{background:var(--amber)}
+@keyframes pd{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(0.7)}}
+.privacy{display:flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);font-size:11px;color:var(--green);font-weight:500;white-space:nowrap}
+
+/* ── Sidebar ── */
+.sec-label{padding:12px 14px 5px;font-size:10px;font-weight:600;color:var(--muted);letter-spacing:1px;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:9px;padding:8px 14px;cursor:pointer;font-size:13px;color:var(--muted2);transition:all 0.15s;position:relative}
+.nav-item:hover{background:var(--bg4);color:var(--text)}
+.nav-item.active{background:rgba(79,142,247,0.1);color:var(--accent)}
+.nav-item.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:2px;background:var(--accent);border-radius:0 2px 2px 0}
+.nav-badge{margin-left:auto;font-size:10px;background:var(--surface);padding:1px 6px;border-radius:10px;font-family:var(--mono);color:var(--muted2)}
+
+.sp-list{padding:6px 12px;display:flex;flex-direction:column;gap:3px;flex:1;overflow-y:auto}
+.sp-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;cursor:pointer;transition:background 0.15s}
+.sp-row:hover{background:var(--bg4)}
+.sp-row.sp-active{background:rgba(79,142,247,0.1);border:1px solid rgba(79,142,247,0.25)}
+.sp-avatar{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.sp-name-input{background:transparent;border:none;outline:none;font-family:var(--ff);font-size:12px;font-weight:500;width:100%;cursor:pointer}
+.sp-stat{font-size:10px;color:var(--muted);font-family:var(--mono)}
+.sp-bar-wrap{height:2px;background:rgba(255,255,255,0.06);border-radius:2px;margin-top:3px}
+.sp-bar{height:100%;border-radius:2px;transition:width 0.5s}
+.btn-add-sp{margin:4px 12px 10px;padding:7px;border-radius:8px;border:1px dashed var(--border2);background:transparent;color:var(--muted);font-family:var(--ff);font-size:12px;cursor:pointer;transition:all 0.2s;text-align:center;width:calc(100% - 24px)}
+.btn-add-sp:hover{border-color:var(--accent);color:var(--accent);background:rgba(79,142,247,0.05)}
+
+/* ── Buttons ── */
+.btn{height:34px;border-radius:8px;border:1px solid var(--border2);cursor:pointer;font-family:var(--ff);font-size:12px;font-weight:500;display:inline-flex;align-items:center;gap:6px;padding:0 13px;transition:all 0.18s;background:transparent;color:var(--text);white-space:nowrap}
+.btn:hover{background:var(--surface);border-color:rgba(255,255,255,0.2)}
+.btn:active{transform:scale(0.97)}
+.btn-rec{background:linear-gradient(135deg,#b91c1c,#dc2626);border:none;color:#fff;font-weight:600}
+.btn-rec:hover{background:linear-gradient(135deg,#dc2626,#ef4444);border:none}
+.btn-rec.on{background:var(--surface2);border:1px solid rgba(239,68,68,0.4);animation:recglow 2s infinite}
+@keyframes recglow{0%,100%{border-color:rgba(239,68,68,0.2)}50%{border-color:rgba(239,68,68,0.6)}}
+.btn-green{color:var(--green);border-color:rgba(16,185,129,0.25)}
+.btn-green:hover{background:rgba(16,185,129,0.08)}
+.btn-amber{color:var(--amber);border-color:rgba(245,158,11,0.25)}
+.btn-amber:hover{background:rgba(245,158,11,0.08)}
+.btn-purple{color:var(--purple);border-color:rgba(139,92,246,0.25)}
+.btn-purple:hover{background:rgba(139,92,246,0.08)}
+
+/* ── Main view tabs ── */
+.vtabs{display:flex;border-bottom:1px solid var(--border);padding:0 18px;background:var(--bg2)}
+.vtab{padding:13px 14px;font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all 0.2s;white-space:nowrap}
+.vtab:hover{color:var(--text)}
+.vtab.active{color:var(--text);border-bottom-color:var(--accent)}
+.view-content{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.pane{display:none;flex:1;overflow:hidden;flex-direction:column}
+.pane.active{display:flex}
+
+/* ── Rec controls ── */
+.rec-bar{padding:12px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;background:var(--bg2);flex-wrap:wrap}
+.chunk-info{font-family:var(--mono);font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-left:auto}
+.chunk-progress{width:80px;height:4px;background:rgba(255,255,255,0.08);border-radius:2px;overflow:hidden}
+.chunk-fill{height:100%;background:var(--accent);border-radius:2px;transition:width 0.5s}
+
+/* ── Wave ── */
+.wave-bar{padding:6px 18px;background:rgba(0,0,0,0.2);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+#waveCanvas{flex:1;height:30px}
+.wave-db{font-family:var(--mono);font-size:10px;color:var(--muted);min-width:48px;text-align:right}
+
+/* ── Transcript ── */
+.t-scroll{flex:1;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+.t-scroll::-webkit-scrollbar{width:3px}
+.t-scroll::-webkit-scrollbar-thumb{background:var(--surface);border-radius:4px}
+.t-entry{display:flex;gap:9px;animation:fadeUp 0.25s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.t-av{width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;margin-top:2px}
+.t-body{flex:1}
+.t-meta{display:flex;align-items:center;gap:7px;margin-bottom:2px}
+.t-sp{font-size:12px;font-weight:600}
+.t-time{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.t-chunk-tag{font-size:9px;padding:1px 5px;border-radius:3px;font-family:var(--mono);background:rgba(79,142,247,0.12);color:var(--accent)}
+.t-text{font-size:13px;line-height:1.75;color:#c4cad8}
+.t-interim{font-size:13px;line-height:1.75;color:var(--muted);font-style:italic;border-left:2px solid var(--accent);padding-left:8px}
+.t-cursor{display:inline-block;width:2px;height:12px;background:var(--accent);margin-left:2px;vertical-align:middle;animation:blink 0.8s infinite}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.empty-st{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);padding:40px;text-align:center}
+.empty-st .ei{font-size:38px;opacity:0.25}
+
+/* ── Chunk divider ── */
+.chunk-divider{display:flex;align-items:center;gap:10px;padding:4px 0;margin:4px 0}
+.chunk-divider-line{flex:1;height:1px;background:rgba(79,142,247,0.2)}
+.chunk-divider-label{font-size:10px;color:var(--accent);font-family:var(--mono);font-weight:500;white-space:nowrap}
+
+/* ── Cur speaker bar ── */
+.cur-sp-bar{padding:8px 18px;border-top:1px solid var(--border);background:rgba(0,0,0,0.12);display:none;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.cur-sp-bar.show{display:flex}
+.sp-switch-btns{display:flex;gap:4px}
+.sp-sw-btn{width:22px;height:22px;border-radius:50%;border:2px solid transparent;font-size:10px;font-weight:700;cursor:pointer;transition:all 0.2s}
+
+/* ── RIGHT: Chunks panel ── */
+.rp-header{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg2)}
+.rp-title{font-size:12px;font-weight:600;color:var(--muted2)}
+.chunks-scroll{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.chunks-scroll::-webkit-scrollbar{width:3px}
+.chunks-scroll::-webkit-scrollbar-thumb{background:var(--surface);border-radius:4px}
+
+.chunk-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;transition:border-color 0.2s}
+.chunk-card:hover{border-color:var(--border2)}
+.chunk-card-header{padding:10px 12px;display:flex;align-items:center;gap:8px;cursor:pointer}
+.chunk-num{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--accent)}
+.chunk-chars{font-family:var(--mono);font-size:10px;color:var(--muted);margin-left:auto}
+.chunk-card-body{padding:0 12px 10px;font-size:11px;color:var(--muted2);line-height:1.6;max-height:80px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.chunk-card-footer{padding:8px 12px;border-top:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap}
+
+/* GPT prompt panel */
+.gpt-panel{border-top:1px solid var(--border);background:var(--bg3)}
+.gpt-panel-header{padding:10px 14px;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.gpt-panel-title{font-size:12px;font-weight:600;color:var(--muted2)}
+.gpt-panel-body{padding:0 14px 12px;display:flex;flex-direction:column;gap:6px}
+.prompt-btn{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border2);background:transparent;color:var(--muted2);font-family:var(--ff);font-size:11px;cursor:pointer;text-align:left;transition:all 0.2s;display:flex;align-items:center;gap:7px}
+.prompt-btn:hover{background:rgba(79,142,247,0.08);border-color:rgba(79,142,247,0.3);color:var(--text)}
+.prompt-btn .pb-icon{font-size:14px;flex-shrink:0}
+
+/* Copy toast */
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--green);color:#fff;padding:8px 18px;border-radius:20px;font-size:13px;font-weight:500;opacity:0;transition:all 0.3s;pointer-events:none;z-index:999}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* Toggles */
+.tg{width:30px;height:17px;border-radius:9px;border:none;cursor:pointer;background:var(--surface2);position:relative;transition:background 0.2s;flex-shrink:0}
+.tg.on{background:var(--accent)}
+.tg::after{content:'';position:absolute;top:2.5px;left:2.5px;width:12px;height:12px;border-radius:50%;background:white;transition:transform 0.2s}
+.tg.on::after{transform:translateX(13px)}
+.settings-row{padding:8px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:7px}
+.setting-line{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted)}
+
+/* Docs pane */
+.docs-toolbar{padding:10px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;background:var(--bg2)}
+.docs-area{flex:1;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:8px}
+.upload-zone{border:2px dashed var(--border2);border-radius:var(--r);padding:24px;text-align:center;cursor:pointer;transition:all 0.2s;color:var(--muted)}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--accent);background:rgba(79,142,247,0.04);color:var(--text)}
+.doc-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;align-items:flex-start;gap:10px;position:relative}
+.doc-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.doc-name{font-size:12px;font-weight:600;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px}
+.doc-meta{font-size:10px;color:var(--muted)}
+.doc-del{position:absolute;top:8px;right:8px;background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:15px;padding:2px 5px;border-radius:4px;transition:all 0.2s}
+.doc-del:hover{background:rgba(239,68,68,0.15);color:var(--red)}
+
+/* Slides pane */
+.slides-toolbar{padding:10px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;background:var(--bg2)}
+.slides-wrap{flex:1;display:grid;grid-template-columns:160px 1fr;overflow:hidden}
+.slide-list{border-right:1px solid var(--border);overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--bg2)}
+.slide-thumb{aspect-ratio:16/9;border-radius:6px;overflow:hidden;cursor:pointer;border:2px solid transparent;transition:all 0.2s;position:relative;background:var(--surface)}
+.slide-thumb:hover{border-color:var(--border2)}
+.slide-thumb.active{border-color:var(--accent)}
+.slide-num-label{position:absolute;bottom:3px;right:4px;font-size:9px;color:var(--muted);font-family:var(--mono)}
+.slide-preview{background:var(--bg3);display:flex;align-items:center;justify-content:center;padding:18px}
+.slide-preview-inner{width:100%;max-width:720px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;box-shadow:0 16px 50px rgba(0,0,0,0.6)}
+.slide-frame{width:100%;height:100%;border:none}
+.no-slides{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;color:var(--muted);grid-column:1/-1}
+
+/* Mindmap */
+.mm-toolbar{padding:10px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;background:var(--bg2)}
+.mm-wrap{flex:1;position:relative;overflow:hidden;background:var(--bg)}
+.mm-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted)}
+#mmSvg{width:100%;height:100%;cursor:grab;display:none}
+#mmSvg:active{cursor:grabbing}
+
+.spin{animation:spin 1s linear infinite;display:inline-block}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+
+/* History */
+.hist-day-label{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:0.5px;margin-bottom:6px;padding:4px 0;border-bottom:1px solid var(--border)}
+.hist-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:7px;transition:border-color 0.2s}
+.hist-card:hover{border-color:var(--border2)}
+.hist-card-header{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.hist-card-title{font-size:13px;font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist-card-time{font-family:var(--mono);font-size:10px;color:var(--muted);white-space:nowrap}
+.hist-meta-tag{font-size:10px;padding:2px 7px;border-radius:10px;background:var(--surface2);color:var(--muted2)}
+.hist-card-preview{font-size:12px;color:var(--muted);line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:6px}
+.hist-card-footer{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <span class="logo">ECHO</span>
+  <span class="logo-tag">CLOSED</span>
+  <div class="rec-dot" id="recDot"></div>
+  <input class="session-input" id="sessionName" value="会議セッション">
+  <span class="timer" id="mainTimer">00:00:00</span>
+  <div class="privacy">🔒 ローカル処理</div>
+  <button class="btn" onclick="showExport()">📤 出力</button>
+</div>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sec-label">メニュー</div>
+  <div class="nav-item active" onclick="setView('transcript',this)"><span>🎙</span>文字起こし<span class="nav-badge" id="entryBadge">0</span></div>
+  <div class="nav-item" onclick="setView('history',this)"><span>📅</span>履歴<span class="nav-badge" id="historyBadge">0</span></div>
+  <div class="nav-item" onclick="setView('mindmap',this)"><span>🧠</span>マインドマップ</div>
+  <div class="nav-item" onclick="setView('slides',this)"><span>📊</span>スライド</div>
+  <div class="nav-item" onclick="setView('docs',this)"><span>📎</span>資料<span class="nav-badge" id="docBadge">0</span></div>
+
+  <div class="sec-label" style="margin-top:6px">話者</div>
+  <div class="sp-list" id="spList"></div>
+  <button class="btn-add-sp" onclick="addSpeaker()">＋ 話者を追加</button>
+
+  <div class="settings-row">
+    <div class="setting-line"><span>ノイズキャンセル</span><button class="tg on" onclick="this.classList.toggle('on')"></button></div>
+    <div class="setting-line"><span>句読点自動挿入</span><button class="tg on" onclick="this.classList.toggle('on')"></button></div>
+    <div class="setting-line"><span>話者識別を表示</span><button class="tg on" id="tgSpeaker" onclick="this.classList.toggle('on')"></button></div>
+    <div class="setting-line"><span>タイムスタンプを表示</span><button class="tg on" id="tgTimestamp" onclick="this.classList.toggle('on')"></button></div>
+    <div class="setting-line">
+      <span>チャンク文字数</span>
+      <select id="chunkSize" style="background:var(--surface);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:2px 6px;font-family:var(--mono);font-size:11px">
+        <option value="2000">2,000字</option>
+        <option value="4000" selected>4,000字</option>
+        <option value="6000">6,000字</option>
+        <option value="8000">8,000字</option>
+      </select>
+    </div>
+    <div style="border-top:1px solid var(--border);margin:4px 0;padding-top:8px">
+      <div style="font-size:10px;color:var(--muted);margin-bottom:5px">📚 独自用語を登録（誤認識を補正）</div>
+      <div style="display:flex;gap:4px">
+        <input id="termFrom" placeholder="誤認識の表記" style="flex:1;background:var(--surface);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:var(--ff);font-size:11px;padding:4px 7px;outline:none;min-width:0">
+        <span style="color:var(--muted);font-size:11px;line-height:26px">→</span>
+        <input id="termTo" placeholder="正しい表記" style="flex:1;background:var(--surface);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:var(--ff);font-size:11px;padding:4px 7px;outline:none;min-width:0">
+        <button onclick="addCustomTerm()" style="background:var(--accent);border:none;border-radius:6px;color:white;font-size:11px;padding:0 8px;cursor:pointer;height:26px">追加</button>
+      </div>
+      <div id="customTermList" style="margin-top:5px;display:flex;flex-wrap:wrap;gap:3px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="vtabs">
+    <div class="vtab active" id="vtab-transcript" onclick="setView('transcript')">🎙 文字起こし</div>
+    <div class="vtab" id="vtab-history" onclick="setView('history')">📅 履歴</div>
+    <div class="vtab" id="vtab-mindmap" onclick="setView('mindmap')">🧠 マインドマップ</div>
+    <div class="vtab" id="vtab-slides" onclick="setView('slides')">📊 スライド</div>
+    <div class="vtab" id="vtab-docs" onclick="setView('docs')">📎 資料</div>
+  </div>
+  <div class="view-content">
+
+    <!-- TRANSCRIPT -->
+    <div class="pane active" id="transcriptPane">
+      <div class="rec-bar">
+        <button class="btn btn-rec" id="recBtn" onclick="toggleRec()">⏺ 録音開始</button>
+        <button class="btn btn-amber" id="pauseBtn" onclick="togglePause()" style="display:none">⏸ 一時停止</button>
+        <button class="btn" onclick="clearAll()" style="color:var(--muted)">🗑 クリア</button>
+        <div class="chunk-info">
+          <span id="chunkCountLabel">チャンク 0/0</span>
+          <div class="chunk-progress"><div class="chunk-fill" id="chunkFill" style="width:0%"></div></div>
+          <span id="curChunkChars">0字</span>
+        </div>
+      </div>
+      <div class="wave-bar">
+        <canvas id="waveCanvas"></canvas>
+        <div class="wave-db" id="waveDb">-- dB</div>
+      </div>
+      <div class="t-scroll" id="tScroll">
+        <div class="empty-st" id="emptySt">
+          <div class="ei">🎤</div>
+          <div style="font-size:15px;font-weight:500;color:var(--text)">録音を開始してください</div>
+          <div style="font-size:12px;line-height:1.8">話した内容がリアルタイムで文字起こしされます<br>設定した文字数ごとに自動でチャンク保存され<br>ChatGPTにコピーしてAI処理できます</div>
+        </div>
+      </div>
+      <div class="cur-sp-bar" id="curSpBar">
+        <span style="color:var(--muted)">発話中：</span>
+        <span id="curSpName" style="font-weight:600"></span>
+        <div class="sp-switch-btns" id="spSwitchBtns"></div>
+        <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--muted)" id="totalChars">0字</span>
+      </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="pane" id="historyPane">
+      <div style="padding:10px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;background:var(--bg2)">
+        <span style="font-size:13px;font-weight:600">📅 過去の文字起こし履歴</span>
+        <div style="flex:1"></div>
+        <button class="btn" style="color:var(--red);border-color:rgba(239,68,68,0.2);font-size:11px" onclick="clearAllHistory()">🗑 全履歴削除</button>
+      </div>
+      <div style="flex:1;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:10px" id="historyList">
+        <div style="text-align:center;color:var(--muted);font-size:13px;margin-top:40px">
+          保存された履歴がありません<br>
+          <span style="font-size:11px">録音を停止すると自動で保存されます</span>
+        </div>
+      </div>
+    </div>
+    <div class="pane" id="mindmapPane">
+      <div class="mm-toolbar">
+        <span style="font-size:13px;font-weight:600">マインドマップ</span>
+        <div style="flex:1"></div>
+        <button class="btn" onclick="mmSvg.style.transform=''">🔄 リセット</button>
+        <button class="btn btn-purple" onclick="genMindMap()">✨ 生成</button>
+        <button class="btn btn-green" onclick="exportMM()">💾 SVG保存</button>
+      </div>
+      <div class="mm-wrap">
+        <div class="mm-overlay" id="mmOverlay">
+          <div style="font-size:40px;opacity:0.2">🧠</div>
+          <div style="font-size:14px;font-weight:500;color:var(--text)">マインドマップを生成</div>
+          <div style="font-size:12px">右パネルの「チャンクをコピー」後、ChatGPTで生成して<br>結果をここに貼り付けるか、APIキーを設定してください</div>
+          <button class="btn btn-purple" style="margin-top:8px" onclick="genMindMap()">✨ 今すぐ生成（APIキー不要でデモ）</button>
+        </div>
+        <svg id="mmSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+      </div>
+    </div>
+
+    <!-- SLIDES -->
+    <div class="pane" id="slidesPane">
+      <div class="slides-toolbar">
+        <span style="font-size:13px;font-weight:600">スライド生成</span>
+        <div style="flex:1"></div>
+        <button class="btn" onclick="prevSlide()">←</button>
+        <span id="slideInfo" style="font-size:11px;color:var(--muted);font-family:var(--mono);min-width:50px;text-align:center">0/0</span>
+        <button class="btn" onclick="nextSlide()">→</button>
+        <button class="btn btn-purple" onclick="genSlides()">✨ 生成</button>
+        <button class="btn btn-green" onclick="exportSlides()">💾 保存</button>
+      </div>
+      <div class="slides-wrap" id="slidesWrap">
+        <div class="no-slides" id="noSlides">
+          <div style="font-size:38px;opacity:0.2">📊</div>
+          <div style="font-size:14px;font-weight:500;color:var(--text)">スライドを生成</div>
+          <div style="font-size:12px;color:var(--muted)">右パネルからChatGPTへコピーして生成するか<br>「✨ 生成」ボタンを押してください</div>
+          <button class="btn btn-purple" onclick="genSlides()">✨ スライド生成</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- DOCS -->
+    <div class="pane" id="docsPane">
+      <div class="docs-toolbar">
+        <span style="font-size:13px;font-weight:600">添付資料</span>
+        <div style="flex:1"></div>
+        <label class="btn btn-green" style="cursor:pointer">
+          📎 ファイル追加
+          <input type="file" multiple accept=".pdf,.txt,.md,.csv,.xlsx,.docx,.png,.jpg" style="display:none" onchange="handleFiles(this)">
+        </label>
+      </div>
+      <div class="docs-area" id="docsArea">
+        <label class="upload-zone" id="uploadZone">
+          <input type="file" multiple accept=".pdf,.txt,.md,.csv,.xlsx,.docx,.png,.jpg" style="display:none" onchange="handleFiles(this)">
+          <div style="font-size:28px;margin-bottom:8px;opacity:0.3">📂</div>
+          <div style="font-size:13px;font-weight:500;color:var(--text);margin-bottom:4px">ファイルをドロップまたはクリック</div>
+          <div style="font-size:11px">PDF・Word・Excel・CSV・画像・テキスト対応</div>
+        </label>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- RIGHT: CHUNKS PANEL -->
+<div class="rightbar">
+  <div class="rp-header">
+    <span class="rp-title">📦 保存チャンク</span>
+    <span id="chunkTotal" style="font-size:10px;color:var(--muted);font-family:var(--mono)">0件</span>
+  </div>
+  <div class="chunks-scroll" id="chunksScroll">
+    <div style="font-size:12px;color:var(--muted);text-align:center;margin-top:20px;padding:0 10px;line-height:1.8">
+      録音すると設定した文字数ごとに<br>自動でここにチャンクが保存されます
+    </div>
+  </div>
+
+  <!-- GPT Prompt Panel -->
+  <div class="gpt-panel">
+    <div class="gpt-panel-header" onclick="toggleGptPanel()">
+      <span style="font-size:13px">💬</span>
+      <span class="gpt-panel-title">ChatGPTへコピー</span>
+      <span id="gptArrow" style="margin-left:auto;font-size:10px;color:var(--muted)">▲</span>
+    </div>
+    <div class="gpt-panel-body" id="gptPanelBody">
+      <div style="font-size:10px;color:var(--muted);margin-bottom:4px">全チャンクをまとめてコピー ＋ プロンプト付き</div>
+      <button class="prompt-btn" onclick="copyWithPrompt('minutes')"><span class="pb-icon">📝</span>議事録として整理してコピー</button>
+      <button class="prompt-btn" onclick="copyWithPrompt('summary')"><span class="pb-icon">📋</span>3行要約してコピー</button>
+      <button class="prompt-btn" onclick="copyWithPrompt('actions')"><span class="pb-icon">✅</span>アクションアイテム抽出してコピー</button>
+      <button class="prompt-btn" onclick="copyWithPrompt('mindmap')"><span class="pb-icon">🧠</span>マインドマップ用にコピー</button>
+      <button class="prompt-btn" onclick="copyWithPrompt('slides')"><span class="pb-icon">📊</span>スライド構成用にコピー</button>
+      <button class="prompt-btn" onclick="copyWithPrompt('raw')"><span class="pb-icon">📄</span>テキストのみコピー</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- /app -->
+
+<!-- Export modal -->
+<div id="exportModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:100;align-items:center;justify-content:center">
+  <div style="background:var(--bg3);border:1px solid var(--border2);border-radius:14px;padding:22px;min-width:320px">
+    <div style="font-size:15px;font-weight:600;margin-bottom:14px">📤 エクスポート</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <button class="btn" style="justify-content:center;height:40px" onclick="exportTxt()">📄 テキスト</button>
+      <button class="btn" style="justify-content:center;height:40px" onclick="exportMd()">📝 Markdown</button>
+      <button class="btn" style="justify-content:center;height:40px" onclick="exportJson()">🔧 JSON</button>
+      <button class="btn" style="justify-content:center;height:40px" onclick="exportSlides()">📊 スライドHTML</button>
+    </div>
+    <button class="btn" style="width:100%;justify-content:center;margin-top:10px" onclick="closeExport()">閉じる</button>
+  </div>
+</div>
+
+<div class="toast" id="toast">コピーしました！</div>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+const COLORS=[
+  {bg:'#1e3a6e',txt:'#60a5fa',hex:'#4f8ef7'},
+  {bg:'#064e3b',txt:'#34d399',hex:'#10b981'},
+  {bg:'#78350f',txt:'#fbbf24',hex:'#f59e0b'},
+  {bg:'#4c1d95',txt:'#a78bfa',hex:'#8b5cf6'},
+  {bg:'#831843',txt:'#f472b6',hex:'#ec4899'},
+  {bg:'#164e63',txt:'#22d3ee',hex:'#06b6d4'},
+];
+
+const S={
+  recording:false, paused:false, seconds:0,
+  sessionInterval:null, recognition:null, recognizing:false,
+  speakers:[
+    {id:0,name:'話者 1',init:'1',words:0,entries:0},
+    {id:1,name:'話者 2',init:'2',words:0,entries:0},
+  ],
+  activeSp:0, currentSp:0,
+  entries:[], totalChars:0,
+  // Chunking
+  chunks:[], // [{id, text, chars, time, entries:[]}]
+  currentChunkChars:0,
+  currentChunkEntries:[],
+  // Audio
+  waveData:new Array(80).fill(0),
+  waveCtx:null, animFrame:null,
+  audioCtx:null, analyser:null, micStream:null,
+  // Content
+  docs:[], slides:[], currentSlide:0,
+  mindmapData:null,
+};
+
+function getChunkSize(){ return parseInt(document.getElementById('chunkSize').value)||4000; }
+
+// ============================================================
+// INIT
+// ============================================================
+function init(){
+  renderSpeakers();
+  initWave();
+  updateHistoryBadge();
+  setTimeout(setupDragDrop,200);
+}
+
+// ============================================================
+// RECORDING
+// ============================================================
+function toggleRec(){ S.recording ? stopRec() : startRec(); }
+
+async function startRec(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ alert('このブラウザは音声認識に対応していません。\nGoogle Chrome または Edge をお使いください。'); return; }
+
+  try{
+    S.micStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+    setupAnalyser(S.micStream);
+  }catch(e){
+    alert('マイクへのアクセスが必要です。\nブラウザのアドレスバーのマイクアイコンから許可してください。');
+    return;
+  }
+
+  S.recording=true; S.paused=false;
+  document.getElementById('recBtn').textContent='⏹ 録音停止';
+  document.getElementById('recBtn').classList.add('on');
+  document.getElementById('pauseBtn').style.display='inline-flex';
+  document.getElementById('recDot').className='rec-dot on';
+  document.getElementById('emptySt').style.display='none';
+  S.sessionInterval=setInterval(()=>{ if(!S.paused){ S.seconds++; updateTimer(); }},1000);
+
+  // 話者バーの表示制御
+  if(showSpeaker()) document.getElementById('curSpBar').classList.add('show');
+
+  const recog=new SR();
+  recog.lang='ja-JP';
+  recog.continuous=true;
+  recog.interimResults=true;
+  recog.maxAlternatives=3; // 複数候補から最適を選ぶ
+  S.recognition=recog;
+
+  let interimEl=null;
+
+  recog.onstart=()=>{ S.recognizing=true; };
+
+  recog.onresult=(ev)=>{
+    if(S.paused) return;
+    let interim='';
+    for(let i=ev.resultIndex;i<ev.results.length;i++){
+      const r=ev.results[i];
+      if(r.isFinal){
+        // 複数候補の中から最もビジネス用語補正後に自然なものを選ぶ
+        const best=pickBestResult(r);
+        const text=correctBusinessTerms(best).trim();
+        if(!text) continue;
+        if(interimEl){ interimEl.remove(); interimEl=null; }
+        commitEntry(S.activeSp, text, r[0].confidence||0.9);
+      } else {
+        interim=r[0].transcript;
+      }
+    }
+    if(interim){
+      if(!interimEl){
+        interimEl=document.createElement('div');
+        interimEl.id='interim-el';
+        interimEl.style.cssText='display:flex;gap:9px;opacity:0.55;padding:2px 0';
+        const col=COLORS[S.activeSp%COLORS.length];
+        const sp=S.speakers[S.activeSp];
+        interimEl.innerHTML=`<div class="t-av" style="background:${col.bg};color:${col.txt}">${sp.init}</div><div class="t-body"><div class="t-interim" id="interim-text"></div></div>`;
+        document.getElementById('tScroll').appendChild(interimEl);
+      }
+      document.getElementById('interim-text').innerHTML=interim+'<span class="t-cursor"></span>';
+      document.getElementById('tScroll').scrollTop=999999;
+    }
+  };
+
+  recog.onerror=(e)=>{
+    if(e.error==='no-speech'||e.error==='aborted') return;
+    console.warn('recog error:',e.error);
+  };
+
+  recog.onend=()=>{
+    S.recognizing=false;
+    if(S.recording&&!S.paused&&S.recognition===recog){
+      setTimeout(()=>{
+        if(S.recording&&!S.paused&&S.recognition===recog){
+          try{ recog.start(); }catch(e){}
+        }
+      },200);
+    }
+  };
+
+  try{ recog.start(); }catch(e){ alert('音声認識の開始に失敗: '+e.message); }
+}
+
+function stopRec(){
+  S.recording=false; S.paused=false;
+  const r=S.recognition; S.recognition=null;
+  if(r){ try{ r.abort(); }catch(e){} }
+  if(S.micStream){ S.micStream.getTracks().forEach(t=>t.stop()); S.micStream=null; }
+  if(S.audioCtx){ try{ S.audioCtx.close(); }catch(e){} S.audioCtx=null; S.analyser=null; }
+  clearInterval(S.sessionInterval);
+  document.getElementById('recBtn').textContent='⏺ 録音開始';
+  document.getElementById('recBtn').classList.remove('on');
+  document.getElementById('pauseBtn').style.display='none';
+  document.getElementById('recDot').className='rec-dot';
+  document.getElementById('curSpBar').classList.remove('show');
+  const ie=document.getElementById('interim-el'); if(ie) ie.remove();
+  // Flush current chunk if has content
+  flushCurrentChunk();
+  // 自動保存
+  saveSession();
+}
+
+function togglePause(){
+  S.paused=!S.paused;
+  document.getElementById('pauseBtn').textContent=S.paused?'▶ 再開':'⏸ 一時停止';
+  document.getElementById('recDot').className='rec-dot '+(S.paused?'paused':'on');
+  if(S.paused&&S.recognition){ try{ S.recognition.stop(); }catch(e){} }
+  else if(!S.paused&&S.recognition&&!S.recognizing){ try{ S.recognition.start(); }catch(e){} }
+}
+
+// ============================================================
+// 音声認識品質向上：候補選択 & ビジネス用語補正
+// ============================================================
+
+// 複数候補の中からビジネス用語を多く含むものを優先して選ぶ
+function pickBestResult(result){
+  if(result.length<=1) return result[0].transcript;
+  const businessWords=['KPI','ROI','PDCAサイクル','アジェンダ','コンセンサス','マイルストーン','ロードマップ','バジェット','リソース','ステークホルダー','エスカレーション','オンボーディング','KGI','OKR','MVP','SaaS','BtoB','CRM','ERP','DX','ITシステム','プロジェクト','スケジュール','デッドライン','フォローアップ','ブレインストーミング','フィードバック','オペレーション','コスト削減','売上','利益','シェア','戦略','施策','インフラ','クライアント','パートナー','ベンダー'];
+  let bestIdx=0, bestScore=-1;
+  for(let i=0;i<result.length;i++){
+    const t=result[i].transcript;
+    let score=result[i].confidence||0;
+    businessWords.forEach(w=>{ if(t.includes(w)) score+=0.15; });
+    if(score>bestScore){ bestScore=score; bestIdx=i; }
+  }
+  return result[bestIdx].transcript;
+}
+
+// ビジネス・経営用語の誤認識を補正する辞書
+const TERM_CORRECTIONS=[
+  // 英語略語・カタカナ
+  [/ケーピーアイ/g,'KPI'],[/ケーピーアイ/g,'KPI'],[/ロイ/g,'ROI'],
+  [/ピーディーシーエー/g,'PDCA'],[/オーケーアール/g,'OKR'],[/ケージーアイ/g,'KGI'],
+  [/エムブイピー/g,'MVP'],[/サース/g,'SaaS'],[/ビートゥービー/g,'BtoB'],
+  [/シーアールエム/g,'CRM'],[/イーアールピー/g,'ERP'],[/ディーエックス/g,'DX'],
+  // よくある誤認識パターン
+  [/アジェンタ/g,'アジェンダ'],[/マイルスト[ーン]+/g,'マイルストーン'],
+  [/ステイクホルダー/g,'ステークホルダー'],[/ステークホールダー/g,'ステークホルダー'],
+  [/ロードマッフ/g,'ロードマップ'],[/バジェット/g,'バジェット'],
+  [/フィートバック/g,'フィードバック'],[/フィードバッグ/g,'フィードバック'],
+  [/エスカレイション/g,'エスカレーション'],[/オンボーデング/g,'オンボーディング'],
+  [/コンセサス/g,'コンセンサス'],[/コンセンソス/g,'コンセンサス'],
+  [/ブレンストーミング/g,'ブレインストーミング'],[/ブレーンストーム/g,'ブレインストーミング'],
+  // 数字・単位
+  [/パーセント/g,'%'],[/えん/g,'円'],[/まんえん/g,'万円'],
+  [/おくえん/g,'億円'],[/ひゃくまんえん/g,'100万円'],
+  // よく使うビジネス表現
+  [/アクションアイテム/g,'アクションアイテム'],[/タスク管理/g,'タスク管理'],
+  [/ボトルネック/g,'ボトルネック'],[/サプライチェーン/g,'サプライチェーン'],
+  [/キャッシュフロー/g,'キャッシュフロー'],[/プロフィット/g,'プロフィット'],
+  [/マーケットシェア/g,'マーケットシェア'],[/コアコンピタンス/g,'コアコンピタンス'],
+];
+
+function correctBusinessTerms(text){
+  let t=text;
+  TERM_CORRECTIONS.forEach(([pattern,replacement])=>{ t=t.replace(pattern,replacement); });
+  return t;
+}
+
+// カスタム用語登録
+const CUSTOM_TERMS=[];
+function addCustomTerm(){
+  const from=document.getElementById('termFrom').value.trim();
+  const to=document.getElementById('termTo').value.trim();
+  if(!from||!to){ alert('両方入力してください'); return; }
+  CUSTOM_TERMS.push([from,to]);
+  document.getElementById('termFrom').value='';
+  document.getElementById('termTo').value='';
+  renderCustomTerms();
+}
+function renderCustomTerms(){
+  const el=document.getElementById('customTermList'); if(!el) return;
+  el.innerHTML='';
+  CUSTOM_TERMS.forEach((t,i)=>{
+    const tag=document.createElement('span');
+    tag.style.cssText='font-size:10px;background:var(--surface2);border:1px solid var(--border2);border-radius:10px;padding:2px 7px;color:var(--muted2);display:flex;align-items:center;gap:4px';
+    tag.innerHTML=`${t[0]}→${t[1]} <span onclick="CUSTOM_TERMS.splice(${i},1);renderCustomTerms()" style="cursor:pointer;color:var(--muted)">×</span>`;
+    el.appendChild(tag);
+  });
+}
+
+// correctBusinessTermsにカスタム用語も適用
+const _origCorrect=correctBusinessTerms;
+function correctBusinessTerms(text){
+  let t=_origCorrect(text);
+  CUSTOM_TERMS.forEach(([from,to])=>{ t=t.replaceAll(from,to); });
+  return t;
+}
+
+// ============================================================
+// ============================================================
+function commitEntry(spIdx, text, conf){
+  const sp=S.speakers[spIdx];
+  const wc=text.length;
+  sp.words+=wc; sp.entries++; S.totalChars+=wc;
+  S.currentChunkChars+=wc;
+  S.currentSp=spIdx;
+
+  const entry={id:Date.now(),sp:spIdx,text,time:fmtTime(S.seconds),conf,chunkIdx:S.chunks.length};
+  S.entries.push(entry);
+  S.currentChunkEntries.push(entry);
+
+  renderEntry(entry);
+  updateChunkProgress();
+  renderSpeakers();
+  updateCurSp();
+  document.getElementById('entryBadge').textContent=S.entries.length;
+  document.getElementById('totalChars').textContent=S.totalChars.toLocaleString()+'字';
+
+  // Auto-chunk when limit reached
+  if(S.currentChunkChars>=getChunkSize()){
+    flushCurrentChunk(true);
+  }
+}
+
+function flushCurrentChunk(auto=false){
+  if(S.currentChunkEntries.length===0) return;
+  const spOn=showSpeaker();
+  const tsOn=showTimestamp();
+  const chunkText=S.currentChunkEntries.map(e=>{
+    if(spOn && tsOn) return `[${e.time}] ${S.speakers[e.sp].name}: ${e.text}`;
+    if(spOn)         return `${S.speakers[e.sp].name}: ${e.text}`;
+    if(tsOn)         return `[${e.time}] ${e.text}`;
+    return e.text;
+  }).join(spOn||tsOn?'\n':' ');
+  const chunk={
+    id:S.chunks.length+1,
+    text:chunkText,
+    chars:S.currentChunkChars,
+    time:fmtTime(S.seconds),
+    entries:[...S.currentChunkEntries],
+    auto
+  };
+  S.chunks.push(chunk);
+  S.currentChunkChars=0;
+  S.currentChunkEntries=[];
+  renderChunks();
+  updateChunkProgress();
+
+  if(auto){
+    const div=document.createElement('div');
+    div.className='chunk-divider';
+    div.innerHTML=`<div class="chunk-divider-line"></div><span class="chunk-divider-label">── チャンク ${chunk.id} 保存 ──</span><div class="chunk-divider-line"></div>`;
+    document.getElementById('tScroll').appendChild(div);
+    document.getElementById('tScroll').scrollTop=999999;
+  }
+}
+
+function updateChunkProgress(){
+  const size=getChunkSize();
+  const pct=Math.min(100,Math.round(S.currentChunkChars/size*100));
+  document.getElementById('chunkFill').style.width=pct+'%';
+  document.getElementById('curChunkChars').textContent=S.currentChunkChars.toLocaleString()+'字';
+  document.getElementById('chunkCountLabel').textContent=`チャンク ${S.chunks.length}件保存`;
+  document.getElementById('chunkTotal').textContent=S.chunks.length+'件';
+}
+
+// ============================================================
+// RENDER ENTRY
+// ============================================================
+function showSpeaker(){ return document.getElementById('tgSpeaker').classList.contains('on'); }
+function showTimestamp(){ return document.getElementById('tgTimestamp').classList.contains('on'); }
+
+function renderEntry(entry){
+  const area=document.getElementById('tScroll');
+  const sp=S.speakers[entry.sp];
+  const col=COLORS[entry.sp%COLORS.length];
+  const div=document.createElement('div');
+  div.id='te-'+entry.id;
+
+  const spOn=showSpeaker();
+  const tsOn=showTimestamp();
+
+  if(spOn){
+    // フルモード：アバター＋話者名＋タイムスタンプ
+    div.className='t-entry';
+    div.innerHTML=`
+      <div class="t-av" style="background:${col.bg};color:${col.txt}">${sp.init}</div>
+      <div class="t-body">
+        <div class="t-meta">
+          <span class="t-sp" style="color:${col.txt}">${sp.name}</span>
+          ${tsOn?`<span class="t-time">${entry.time}</span>`:''}
+        </div>
+        <div class="t-text">${escHtml(entry.text)}</div>
+      </div>`;
+  } else if(tsOn){
+    // タイムスタンプのみ（話者なし）
+    div.className='t-entry';
+    div.innerHTML=`
+      <div class="t-body" style="padding-left:4px">
+        <div class="t-meta"><span class="t-time">${entry.time}</span></div>
+        <div class="t-text">${escHtml(entry.text)}</div>
+      </div>`;
+  } else {
+    // シンプルモード：テキストのみ連続表示
+    div.style.cssText='display:block;padding:0 4px 2px';
+    div.innerHTML=`<span style="font-size:13px;line-height:1.8;color:#c4cad8">${escHtml(entry.text)}　</span>`;
+  }
+
+  area.appendChild(div);
+  area.scrollTop=999999;
+}
+
+// ============================================================
+// CHUNKS PANEL
+// ============================================================
+function renderChunks(){
+  const scroll=document.getElementById('chunksScroll');
+  scroll.innerHTML='';
+  if(S.chunks.length===0){
+    scroll.innerHTML='<div style="font-size:12px;color:var(--muted);text-align:center;margin-top:20px;padding:0 10px;line-height:1.8">録音すると設定した文字数ごとに<br>自動でここにチャンクが保存されます</div>';
+    return;
+  }
+  S.chunks.forEach((chunk,i)=>{
+    const card=document.createElement('div');
+    card.className='chunk-card';
+    card.innerHTML=`
+      <div class="chunk-card-header">
+        <span class="chunk-num">CHUNK ${chunk.id}</span>
+        <span style="font-size:10px;color:var(--muted)">${chunk.time}</span>
+        <span class="chunk-chars">${chunk.chars.toLocaleString()}字</span>
+      </div>
+      <div class="chunk-card-body">${escHtml(chunk.text)}</div>
+      <div class="chunk-card-footer">
+        <button class="btn" style="font-size:11px;height:28px;padding:0 10px" onclick="copyChunk(${i})">📋 コピー</button>
+        <button class="btn btn-purple" style="font-size:11px;height:28px;padding:0 10px" onclick="copyChunkWithPrompt(${i},'minutes')">📝 議事録用</button>
+      </div>`;
+    scroll.appendChild(card);
+  });
+  // Also show current in-progress chunk
+  if(S.currentChunkChars>0){
+    const cur=document.createElement('div');
+    cur.style.cssText='padding:8px 10px;border:1px dashed rgba(79,142,247,0.3);border-radius:8px;font-size:11px;color:var(--muted)';
+    const size=getChunkSize();
+    const pct=Math.round(S.currentChunkChars/size*100);
+    cur.innerHTML=`<div style="color:var(--accent);font-family:var(--mono);margin-bottom:4px">録音中... ${S.currentChunkChars.toLocaleString()}/${size.toLocaleString()}字 (${pct}%)</div>`;
+    scroll.appendChild(cur);
+  }
+}
+
+function copyChunk(idx){
+  const chunk=S.chunks[idx];
+  navigator.clipboard.writeText(chunk.text).then(()=>showToast('チャンク'+chunk.id+'をコピーしました'));
+}
+
+function copyChunkWithPrompt(idx, type){
+  const chunk=S.chunks[idx];
+  const prompt=buildPrompt(type, chunk.text);
+  navigator.clipboard.writeText(prompt).then(()=>{
+    showToast('コピーしました → ChatGPTに貼り付けてください');
+    window.open('https://chatgpt.com','_blank');
+  });
+}
+
+function copyWithPrompt(type){
+  if(S.entries.length===0 && S.currentChunkEntries.length===0){
+    alert('文字起こしデータがありません。先に録音してください。');
+    return;
+  }
+  // Include all chunks + current in-progress
+  const allChunks=[...S.chunks.map(c=>c.text)];
+  if(S.currentChunkEntries.length>0){
+    allChunks.push(S.currentChunkEntries.map(e=>`[${e.time}] ${S.speakers[e.sp].name}: ${e.text}`).join('\n'));
+  }
+  const fullText=allChunks.join('\n\n---\n\n');
+  const prompt=buildPrompt(type, fullText);
+  navigator.clipboard.writeText(prompt).then(()=>{
+    showToast('コピーしました → ChatGPTに貼り付けてください');
+    window.open('https://chatgpt.com','_blank');
+  });
+}
+
+function buildPrompt(type, text){
+  const prompts={
+    minutes:`以下の会議の文字起こしを、プロフェッショナルな議事録形式に整理してください。\n\n【書式】\n・日時・参加者・議題\n・各トピックの議論内容\n・決定事項\n・アクションアイテム（担当者付き）\n\n【文字起こし】\n${text}`,
+    summary:`以下の会議の文字起こしを、3〜5行で簡潔に要約してください。重要なポイントと結論を中心にまとめてください。\n\n【文字起こし】\n${text}`,
+    actions:`以下の会議の文字起こしから、アクションアイテム（ToDo）を箇条書きで抽出してください。担当者名と期限も含めてください。\n\n【文字起こし】\n${text}`,
+    mindmap:`以下の会議の文字起こしを分析して、マインドマップ形式で整理してください。\n\n【書式】\n中心テーマ\n├ 大項目1\n│  ├ 小項目\n│  └ 小項目\n├ 大項目2\n...\n\n【文字起こし】\n${text}`,
+    slides:`以下の会議の文字起こしを元に、プレゼンテーションのスライド構成を提案してください。各スライドのタイトルと箇条書き内容を提示してください（6〜8枚）。\n\n【文字起こし】\n${text}`,
+    raw:text,
+  };
+  return prompts[type]||text;
+}
+
+// ============================================================
+// SPEAKERS
+// ============================================================
+function renderSpeakers(){
+  const container=document.getElementById('spList');
+  const total=S.speakers.reduce((a,s)=>a+s.words,0)||1;
+  container.innerHTML='';
+  S.speakers.forEach((sp,i)=>{
+    const col=COLORS[i%COLORS.length];
+    const pct=Math.round(sp.words/total*100);
+    const isActive=S.recording&&S.currentSp===i;
+    const div=document.createElement('div');
+    div.className='sp-row'+(isActive?' sp-active':'');
+    div.innerHTML=`
+      <div class="sp-avatar" style="background:${col.bg};color:${col.txt}">${sp.init}</div>
+      <div style="flex:1;min-width:0">
+        <input class="sp-name-input" value="${sp.name}" style="color:${col.txt}" onchange="renameSp(${i},this.value)" onclick="event.stopPropagation()">
+        <div class="sp-bar-wrap"><div class="sp-bar" style="width:${pct}%;background:${col.hex}"></div></div>
+        <div class="sp-stat">${sp.entries}発言 · ${pct}%</div>
+      </div>`;
+    container.appendChild(div);
+  });
+  // Update switch buttons
+  const btns=document.getElementById('spSwitchBtns');
+  if(btns){
+    btns.innerHTML='';
+    S.speakers.forEach((sp,i)=>{
+      const col=COLORS[i%COLORS.length];
+      const b=document.createElement('button');
+      b.className='sp-sw-btn';
+      b.textContent=sp.init;
+      b.title=sp.name+' として記録';
+      b.style.cssText=`background:${col.bg};color:${col.txt};border-color:${i===S.activeSp?col.txt:'transparent'}`;
+      b.onclick=()=>{ S.activeSp=i; renderSpeakers(); updateCurSp(); };
+      btns.appendChild(b);
+    });
+  }
+}
+
+function updateCurSp(){
+  const sp=S.speakers[S.activeSp];
+  const col=COLORS[S.activeSp%COLORS.length];
+  document.getElementById('curSpName').textContent=sp.name;
+  document.getElementById('curSpName').style.color=col.txt;
+}
+
+function renameSp(i,name){
+  S.speakers[i].name=name;
+  S.speakers[i].init=name.slice(0,1)||String(i+1);
+  renderSpeakers();
+}
+
+function addSpeaker(){
+  const n=S.speakers.length+1;
+  S.speakers.push({id:n-1,name:`話者 ${n}`,init:String(n),words:0,entries:0});
+  renderSpeakers();
+}
+
+// ============================================================
+// WAVEFORM
+// ============================================================
+function initWave(){
+  const c=document.getElementById('waveCanvas');
+  c.width=c.parentElement.offsetWidth-80||400;
+  c.height=30;
+  S.waveCtx=c.getContext('2d');
+  drawWave();
+}
+
+function setupAnalyser(stream){
+  try{
+    S.audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+    S.analyser=S.audioCtx.createAnalyser();
+    S.analyser.fftSize=256;
+    S.audioCtx.createMediaStreamSource(stream).connect(S.analyser);
+  }catch(e){}
+}
+
+function drawWave(){
+  // Tick wave data
+  const active=S.recording&&!S.paused;
+  let v=0;
+  if(active&&S.analyser){
+    const buf=new Uint8Array(S.analyser.frequencyBinCount);
+    S.analyser.getByteTimeDomainData(buf);
+    let sum=0;
+    buf.forEach(b=>{ const d=(b-128)/128; sum+=d*d; });
+    v=Math.min(1,Math.sqrt(sum/buf.length)*3.5);
+  }
+  S.waveData.push(v); if(S.waveData.length>120) S.waveData.shift();
+  document.getElementById('waveDb').textContent=active?(Math.round(-60+v*55)+' dB'):'-- dB';
+
+  // Draw
+  const ctx=S.waveCtx; if(!ctx){ requestAnimationFrame(drawWave); return; }
+  const c=document.getElementById('waveCanvas');
+  const W=c.width,H=c.height;
+  ctx.clearRect(0,0,W,H);
+  const bw=3,gap=2,count=Math.floor(W/(bw+gap));
+  const data=S.waveData.slice(-count);
+  data.forEach((val,i)=>{
+    const h=active?Math.max(2,val*H*0.9):2;
+    const x=i*(bw+gap),y=(H-h)/2;
+    ctx.fillStyle=active?`rgba(79,142,247,${0.4+val*0.55})`:'rgba(100,116,139,0.22)';
+    ctx.beginPath(); ctx.roundRect(x,y,bw,h,1.5); ctx.fill();
+  });
+  S.animFrame=requestAnimationFrame(drawWave);
+}
+
+// ============================================================
+// VIEWS
+// ============================================================
+function setView(name,sidebarEl){
+  ['transcript','history','mindmap','slides','docs'].forEach(v=>{
+    const p=document.getElementById(v+'Pane');
+    if(p) p.classList.toggle('active',v===name);
+    const t=document.getElementById('vtab-'+v);
+    if(t) t.classList.toggle('active',v===name);
+  });
+  document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
+  if(sidebarEl) sidebarEl.classList.add('active');
+  if(name==='history') renderHistoryList();
+}
+
+// ============================================================
+// MINDMAP
+// ============================================================
+async function genMindMap(){
+  setView('mindmap');
+  document.getElementById('mmOverlay').innerHTML=`<span class="spin" style="font-size:28px">⟳</span><div style="font-size:13px;margin-top:8px;color:var(--muted2)">マインドマップを生成中...</div>`;
+  document.getElementById('mmOverlay').style.display='flex';
+  document.getElementById('mmSvg').style.display='none';
+
+  const text=getAllText();
+  // Use demo data since no API key
+  const demo={center:'会議の概要',branches:[
+    {label:'議題・目的',color:'#4f8ef7',children:['開会・趣旨説明','議事確認','目標設定']},
+    {label:'討議内容',color:'#10b981',children:['現状報告','課題共有','意見交換']},
+    {label:'決定事項',color:'#f59e0b',children:['承認事項','方針決定','スケジュール']},
+    {label:'アクション',color:'#8b5cf6',children:['担当割当','期限設定','フォローアップ']},
+    {label:'次回予定',color:'#ec4899',children:['次回日程','議題候補','確認事項']},
+  ]};
+
+  if(text.length>50){
+    // Try to parse from transcript
+    try{
+      const res=await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:800,messages:[{role:'user',content:`以下をマインドマップJSONに変換。JSONのみ返答。\n{"center":"テーマ","branches":[{"label":"ブランチ","color":"#4f8ef7","children":["子1","子2"]}]}\n\n${text.slice(0,3000)}`}]})
+      });
+      const d=await res.json();
+      const parsed=JSON.parse(d.content[0].text.replace(/```json|```/g,'').trim());
+      renderMindMap(parsed);
+      return;
+    }catch(e){}
+  }
+  renderMindMap(demo);
+}
+
+function renderMindMap(data){
+  document.getElementById('mmOverlay').style.display='none';
+  const svg=document.getElementById('mmSvg');
+  svg.style.display='block';
+  const wrap=svg.parentElement;
+  const W=wrap.offsetWidth||800,H=wrap.offsetHeight||500;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const cx=W/2,cy=H/2;
+  const branches=data.branches||[];
+  let html=`<rect width="${W}" height="${H}" fill="#08090d"/>
+  <defs>
+    <linearGradient id="cg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f8ef7"/><stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+    <filter id="gw"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>`;
+  // Center
+  html+=`<ellipse cx="${cx}" cy="${cy}" rx="70" ry="26" fill="url(#cg)" filter="url(#gw)"/>`;
+  const cl=wrapTxt(data.center||'会議',14);
+  cl.forEach((l,i)=>{ const oy=(i-(cl.length-1)/2)*15; html+=`<text x="${cx}" y="${cy+5+oy}" text-anchor="middle" font-family="Sora,sans-serif" font-size="11" font-weight="600" fill="white">${esc(l)}</text>`; });
+
+  branches.forEach((br,idx)=>{
+    const angle=((idx/branches.length)*Math.PI*2)-Math.PI/2;
+    const R=Math.min(W,H)*0.28;
+    const bx=cx+R*Math.cos(angle),by=cy+R*Math.sin(angle);
+    const col=br.color||'#4f8ef7';
+    const mx=(cx+bx)/2,my=(cy+by)/2;
+    html+=`<path d="M${cx},${cy} Q${mx},${my} ${bx},${by}" stroke="${col}" stroke-width="1.5" fill="none" opacity="0.45"/>`;
+    html+=`<rect x="${bx-55}" y="${by-16}" width="110" height="32" rx="16" fill="${col}" opacity="0.18" stroke="${col}" stroke-width="0.8"/>`;
+    const bl=wrapTxt(br.label||'',10);
+    bl.forEach((l,i)=>{ const oy=(i-(bl.length-1)/2)*13; html+=`<text x="${bx}" y="${by+5+oy}" text-anchor="middle" font-family="Sora,sans-serif" font-size="10" font-weight="600" fill="${col}">${esc(l)}</text>`; });
+
+    (br.children||[]).forEach((ch,ci)=>{
+      const ca=angle+(ci-(br.children.length-1)/2)*(Math.PI/3.5/Math.max(br.children.length-1,1));
+      const chR=Math.min(W,H)*0.16;
+      const chx=bx+chR*Math.cos(ca),chy=by+chR*Math.sin(ca);
+      html+=`<line x1="${bx}" y1="${by}" x2="${chx}" y2="${chy}" stroke="${col}" stroke-width="0.8" opacity="0.22"/>`;
+      html+=`<rect x="${chx-42}" y="${chy-11}" width="84" height="22" rx="11" fill="${col}" opacity="0.1" stroke="${col}" stroke-width="0.5"/>`;
+      const chl=wrapTxt(ch,10);
+      chl.forEach((l,i)=>{ const oy=(i-(chl.length-1)/2)*11; html+=`<text x="${chx}" y="${chy+4+oy}" text-anchor="middle" font-family="Sora,sans-serif" font-size="9" fill="${col}" opacity="0.88">${esc(l)}</text>`; });
+    });
+  });
+  svg.innerHTML=html;
+  S.mindmapData=data;
+  setupPan(svg);
+}
+
+function setupPan(svg){
+  let drag=false,ox=0,oy=0,tx=0,ty=0,sc=1;
+  svg.onmousedown=e=>{drag=true;ox=e.clientX-tx;oy=e.clientY-ty};
+  svg.onmousemove=e=>{if(!drag)return;tx=e.clientX-ox;ty=e.clientY-oy;svg.style.transform=`translate(${tx}px,${ty}px) scale(${sc})`};
+  svg.onmouseup=()=>drag=false;
+  svg.onwheel=e=>{e.preventDefault();sc=Math.max(0.3,Math.min(3,sc-e.deltaY*0.001));svg.style.transform=`translate(${tx}px,${ty}px) scale(${sc})`};
+}
+
+function exportMM(){
+  const svg=document.getElementById('mmSvg');
+  if(!svg.innerHTML.trim()){alert('マインドマップを先に生成してください');return;}
+  dlBlob(new Blob([svg.outerHTML],{type:'image/svg+xml'}),'mindmap.svg');
+}
+
+// ============================================================
+// SLIDES
+// ============================================================
+async function genSlides(){
+  setView('slides');
+  const wrap=document.getElementById('slidesWrap');
+  wrap.innerHTML='<div class="no-slides"><span class="spin" style="font-size:28px">⟳</span><div style="font-size:13px;color:var(--muted)">スライドを生成中...</div></div>';
+
+  const text=getAllText();
+  const demo=[
+    {title:'会議サマリー',content:['本日の会議の概要','参加者と主要議題','重要な決定事項'],accent:'#4f8ef7',type:'title'},
+    {title:'議論のポイント',content:['主要トピック1：現状確認と課題整理','主要トピック2：改善策の検討','主要トピック3：実行計画の策定'],accent:'#10b981',type:'content'},
+    {title:'決定事項',content:['承認された方針と方向性','担当者のアサイン','スケジュールの確定'],accent:'#f59e0b',type:'content'},
+    {title:'アクションアイテム',content:['各担当者のToDoリスト','実施期限と優先順位','フォローアップ方法'],accent:'#8b5cf6',type:'data'},
+    {title:'次のステップ',content:['次回会議の日程','確認事項と準備内容','継続検討事項'],accent:'#06b6d4',type:'summary'},
+  ];
+
+  if(text.length>50){
+    try{
+      const res=await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,messages:[{role:'user',content:`以下の会議内容からスライドJSONを生成。JSONのみ返答。\n[{"title":"タイトル","content":["箇条書き1","箇条書き2"],"accent":"#4f8ef7","type":"content"}]\n\n${text.slice(0,3000)}`}]})
+      });
+      const d=await res.json();
+      S.slides=JSON.parse(d.content[0].text.replace(/```json|```/g,'').trim());
+      S.currentSlide=0; renderSlideList(); showSlide(0); return;
+    }catch(e){}
+  }
+  S.slides=demo; S.currentSlide=0; renderSlideList(); showSlide(0);
+}
+
+function buildSlideHtml(sl,idx){
+  const accent=sl.accent||'#4f8ef7';
+  const items=(sl.content||[]).map(c=>`<li>${c}</li>`).join('');
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8">
+<style>*{box-sizing:border-box;margin:0;padding:0}
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap');
+body{width:720px;height:405px;font-family:'Sora',sans-serif;background:#0e1018;color:#e2e8f0;display:flex;flex-direction:column;padding:36px 44px;overflow:hidden}
+.tag{display:inline-block;padding:3px 10px;border-radius:10px;font-size:10px;font-weight:600;background:${accent}20;color:${accent};border:1px solid ${accent}35;margin-bottom:16px;letter-spacing:0.5px}
+h1{font-size:${sl.type==='title'?28:22}px;font-weight:700;margin-bottom:20px;background:linear-gradient(135deg,#e2e8f0,${accent});-webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.25}
+.line{width:40px;height:2px;background:${accent};border-radius:2px;margin-bottom:20px}
+ul{padding-left:18px;flex:1}
+li{color:#b0bad0;margin-bottom:12px;font-size:14px;line-height:1.7}
+li::marker{color:${accent}}
+.num{position:absolute;bottom:16px;right:28px;font-size:10px;color:#2d3748;font-family:monospace}
+</style></head><body>
+<div class="tag">SLIDE ${idx+1}</div>
+<h1>${sl.title||''}</h1>
+<div class="line"></div>
+<ul>${items}</ul>
+<span class="num">${idx+1}/${S.slides.length}</span>
+</body></html>`;
+}
+
+function renderSlideList(){
+  const wrap=document.getElementById('slidesWrap');
+  wrap.innerHTML='<div class="slide-list" id="slideList"></div><div class="slide-preview" id="slidePreview"></div>';
+  const list=document.getElementById('slideList');
+  S.slides.forEach((sl,i)=>{
+    const div=document.createElement('div');
+    div.className='slide-thumb'+(i===S.currentSlide?' active':'');
+    div.onclick=()=>showSlide(i);
+    const fr=document.createElement('iframe');
+    fr.style.cssText='width:400%;height:400%;transform:scale(0.25);transform-origin:top left;pointer-events:none;border:none';
+    fr.srcdoc=buildSlideHtml(sl,i);
+    div.appendChild(fr);
+    const nl=document.createElement('div'); nl.className='slide-num-label'; nl.textContent=i+1;
+    div.appendChild(nl);
+    list.appendChild(div);
+  });
+  document.getElementById('slideInfo').textContent=`${S.currentSlide+1}/${S.slides.length}`;
+}
+
+function showSlide(idx){
+  S.currentSlide=Math.max(0,Math.min(S.slides.length-1,idx));
+  const prev=document.getElementById('slidePreview');
+  if(!prev) return;
+  prev.innerHTML='';
+  const inner=document.createElement('div'); inner.className='slide-preview-inner';
+  const fr=document.createElement('iframe'); fr.className='slide-frame';
+  fr.srcdoc=buildSlideHtml(S.slides[S.currentSlide],S.currentSlide);
+  inner.appendChild(fr); prev.appendChild(inner);
+  document.querySelectorAll('.slide-thumb').forEach((el,i)=>el.classList.toggle('active',i===S.currentSlide));
+  document.getElementById('slideInfo').textContent=`${S.currentSlide+1}/${S.slides.length}`;
+}
+
+function prevSlide(){ if(S.slides.length) showSlide(S.currentSlide-1); }
+function nextSlide(){ if(S.slides.length) showSlide(S.currentSlide+1); }
+
+function exportSlides(){
+  if(!S.slides.length){ alert('スライドを先に生成してください'); return; }
+  let html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>ECHO Slides</title>
+<style>body{margin:0;background:#08090d;display:flex;flex-direction:column;align-items:center;padding:40px;gap:20px}
+iframe{width:720px;height:405px;border:1px solid rgba(255,255,255,0.1);border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,0.5)}</style></head><body>`;
+  S.slides.forEach((sl,i)=>{ html+=`<iframe srcdoc="${escAttr(buildSlideHtml(sl,i))}"></iframe>`; });
+  html+=`</body></html>`;
+  dlBlob(new Blob([html],{type:'text/html;charset=utf-8'}),'echo-slides.html');
+}
+
+// ============================================================
+// DOCS
+// ============================================================
+function handleFiles(input){
+  Array.from(input.files).forEach(file=>{
+    const doc={id:Date.now()+Math.random(),name:file.name,size:file.size,icon:fileIcon(file.name),content:''};
+    const reader=new FileReader();
+    reader.onload=e=>{ doc.content=e.target.result.slice(0,8000); S.docs.push(doc); renderDocs(); };
+    if(file.type.startsWith('text/')||/\.(md|csv|txt)$/i.test(file.name)) reader.readAsText(file,'utf-8');
+    else { doc.content=`[${file.name}]`; S.docs.push(doc); renderDocs(); }
+  });
+}
+
+function fileIcon(n){
+  if(/\.pdf$/i.test(n)) return '📕';
+  if(/\.(xlsx|csv)$/i.test(n)) return '📗';
+  if(/\.(docx|doc)$/i.test(n)) return '📘';
+  if(/\.(md|txt)$/i.test(n)) return '📄';
+  if(/\.(png|jpg|jpeg|gif|webp)$/i.test(n)) return '🖼️';
+  return '📎';
+}
+
+function renderDocs(){
+  const area=document.getElementById('docsArea');
+  area.innerHTML='';
+  const zone=document.createElement('label');
+  zone.className='upload-zone'; zone.style.padding='18px';
+  zone.innerHTML=`<input type="file" multiple accept=".pdf,.txt,.md,.csv,.xlsx,.docx,.png,.jpg" style="display:none" onchange="handleFiles(this)">
+  <div style="font-size:22px;margin-bottom:6px;opacity:0.3">📂</div>
+  <div style="font-size:12px;font-weight:500;color:var(--text);margin-bottom:3px">ファイルを追加</div>
+  <div style="font-size:10px">PDF・Word・Excel・CSV・テキスト対応</div>`;
+  area.appendChild(zone);
+  S.docs.forEach((doc,i)=>{
+    const tc=doc.name.endsWith('.pdf')?'#ef4444':doc.name.endsWith('.csv')||doc.name.endsWith('.xlsx')?'#10b981':'#4f8ef7';
+    const card=document.createElement('div'); card.className='doc-card';
+    card.innerHTML=`<div class="doc-icon" style="background:${tc}15;color:${tc}">${doc.icon}</div>
+    <div style="flex:1;min-width:0"><div class="doc-name">${doc.name}</div><div class="doc-meta">${fmtSz(doc.size||0)}</div></div>
+    <button class="doc-del" onclick="S.docs.splice(${i},1);renderDocs()">×</button>`;
+    area.appendChild(card);
+  });
+  document.getElementById('docBadge').textContent=S.docs.length;
+}
+
+function setupDragDrop(){
+  const z=document.getElementById('uploadZone'); if(!z) return;
+  ['dragenter','dragover'].forEach(e=>z.addEventListener(e,ev=>{ev.preventDefault();z.classList.add('drag')}));
+  ['dragleave','drop'].forEach(e=>z.addEventListener(e,ev=>{ev.preventDefault();z.classList.remove('drag')}));
+  z.addEventListener('drop',ev=>{ if(ev.dataTransfer.files.length) handleFiles(ev.dataTransfer); });
+}
+
+// ============================================================
+// GPT PANEL TOGGLE
+// ============================================================
+let gptOpen=true;
+function toggleGptPanel(){
+  gptOpen=!gptOpen;
+  document.getElementById('gptPanelBody').style.display=gptOpen?'flex':'none';
+  document.getElementById('gptArrow').textContent=gptOpen?'▲':'▼';
+}
+
+// ============================================================
+// EXPORT
+// ============================================================
+function getAllText(){
+  const all=[...S.chunks.map(c=>c.text)];
+  if(S.currentChunkEntries.length>0)
+    all.push(S.currentChunkEntries.map(e=>`[${e.time}] ${S.speakers[e.sp].name}: ${e.text}`).join('\n'));
+  return all.join('\n\n');
+}
+
+function showExport(){ document.getElementById('exportModal').style.display='flex'; }
+function closeExport(){ document.getElementById('exportModal').style.display='none'; }
+function exportTxt(){ dlBlob(new Blob([getAllText()],{type:'text/plain;charset=utf-8'}),'echo-transcript.txt'); }
+function exportMd(){
+  let md=`# ${document.getElementById('sessionName').value}\n\n**日時:** ${new Date().toLocaleString('ja-JP')}\n**録音時間:** ${fmtTime(S.seconds)}\n\n## 文字起こし\n\n`;
+  S.entries.forEach(e=>{ md+=`**[${e.time}] ${S.speakers[e.sp].name}:** ${e.text}\n\n`; });
+  dlBlob(new Blob([md],{type:'text/markdown;charset=utf-8'}),'echo-minutes.md');
+}
+function exportJson(){
+  dlBlob(new Blob([JSON.stringify({entries:S.entries,chunks:S.chunks,speakers:S.speakers,seconds:S.seconds},null,2)],{type:'application/json'}),'echo-data.json');
+}
+
+function clearAll(){
+  if(S.recording){ alert('録音中はクリアできません'); return; }
+  if(!confirm('全データをクリアしますか？')) return;
+  S.entries=[]; S.chunks=[]; S.currentChunkChars=0; S.currentChunkEntries=[];
+  S.totalChars=0; S.seconds=0;
+  S.speakers.forEach(s=>{ s.words=0; s.entries=0; });
+  document.getElementById('tScroll').innerHTML='<div class="empty-st" id="emptySt"><div class="ei">🎤</div><div style="font-size:15px;font-weight:500;color:var(--text)">録音を開始してください</div></div>';
+  updateTimer(); renderSpeakers(); renderChunks(); updateChunkProgress();
+  document.getElementById('entryBadge').textContent='0';
+  document.getElementById('totalChars').textContent='0字';
+}
+
+// ============================================================
+// UTILS
+// ============================================================
+function fmtTime(s){ const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sc=s%60; return `${pad(h)}:${pad(m)}:${pad(sc)}`; }
+function pad(n){ return String(n).padStart(2,'0'); }
+function updateTimer(){
+  document.getElementById('mainTimer').textContent=fmtTime(S.seconds);
+  if(S.seconds>=3*3600){ stopRec(); alert('最大録音時間（3時間）に達しました。'); }
+}
+function fmtSz(b){ if(b<1024) return b+'B'; if(b<1048576) return (b/1024).toFixed(1)+'KB'; return (b/1048576).toFixed(1)+'MB'; }
+function wrapTxt(t,max){ if(t.length<=max) return [t]; const m=Math.ceil(t.length/2); return [t.slice(0,m),t.slice(m)]; }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escAttr(s){ return s.replace(/"/g,'&quot;'); }
+function dlBlob(blob,name){ const u=URL.createObjectURL(blob),a=document.createElement('a'); a.href=u; a.download=name; a.click(); URL.revokeObjectURL(u); }
+function showToast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+// ============================================================
+// HISTORY — localStorage に日付ごと自動保存
+// ============================================================
+const HISTORY_KEY='echo_history';
+
+function saveSession(){
+  if(S.entries.length===0) return;
+  const sessions=loadAllSessions();
+  const now=new Date();
+  const dateKey=now.toLocaleDateString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit'}).replace(/\//g,'-');
+  const session={
+    id:Date.now(),
+    title:document.getElementById('sessionName').value||'無題のセッション',
+    date:dateKey,
+    datetime:now.toLocaleString('ja-JP'),
+    duration:fmtTime(S.seconds),
+    seconds:S.seconds,
+    totalChars:S.totalChars,
+    entries:S.entries,
+    chunks:S.chunks,
+    speakers:S.speakers.map(s=>({...s})),
+  };
+  sessions.unshift(session);
+  // 最大100件まで保存
+  const trimmed=sessions.slice(0,100);
+  try{
+    localStorage.setItem(HISTORY_KEY,JSON.stringify(trimmed));
+    updateHistoryBadge();
+    showToast('履歴に保存しました');
+  }catch(e){
+    // ストレージ容量超過の場合は古いものを削除して再試行
+    const reduced=sessions.slice(0,30);
+    try{ localStorage.setItem(HISTORY_KEY,JSON.stringify(reduced)); }catch(e2){}
+  }
+}
+
+function loadAllSessions(){
+  try{ return JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]'); }
+  catch(e){ return []; }
+}
+
+function updateHistoryBadge(){
+  const sessions=loadAllSessions();
+  document.getElementById('historyBadge').textContent=sessions.length;
+}
+
+function renderHistoryList(){
+  const sessions=loadAllSessions();
+  const container=document.getElementById('historyList');
+  if(sessions.length===0){
+    container.innerHTML='<div style="text-align:center;color:var(--muted);font-size:13px;margin-top:40px">保存された履歴がありません<br><span style="font-size:11px">録音を停止すると自動で保存されます</span></div>';
+    return;
+  }
+  // 日付でグループ化
+  const byDate={};
+  sessions.forEach(s=>{ if(!byDate[s.date]) byDate[s.date]=[]; byDate[s.date].push(s); });
+
+  container.innerHTML='';
+  Object.keys(byDate).forEach(date=>{
+    const dayDiv=document.createElement('div');
+    dayDiv.style.marginBottom='16px';
+    const label=document.createElement('div');
+    label.className='hist-day-label';
+    label.textContent='📅 '+date+'（'+byDate[date].length+'件）';
+    dayDiv.appendChild(label);
+
+    byDate[date].forEach(session=>{
+      const card=document.createElement('div');
+      card.className='hist-card';
+      const previewText=session.entries.slice(0,3).map(e=>e.text).join('　');
+      const speakerNames=[...new Set(session.entries.map(e=>session.speakers[e.sp]?.name||'不明'))].join('・');
+      card.innerHTML=`
+        <div class="hist-card-header">
+          <span class="hist-card-title">${escHtml(session.title)}</span>
+          <span class="hist-card-time">${session.datetime.split(' ')[1]||''}</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+          <span class="hist-meta-tag">⏱ ${session.duration}</span>
+          <span class="hist-meta-tag">💬 ${session.entries.length}発言</span>
+          <span class="hist-meta-tag">📝 ${(session.totalChars||0).toLocaleString()}字</span>
+          <span class="hist-meta-tag">👤 ${speakerNames||'—'}</span>
+        </div>
+        <div class="hist-card-preview">${escHtml(previewText)}</div>
+        <div class="hist-card-footer">
+          <button class="btn" style="font-size:11px;height:28px;padding:0 10px" onclick="restoreSession('${session.id}')">📂 開く</button>
+          <button class="btn btn-green" style="font-size:11px;height:28px;padding:0 10px" onclick="exportSessionTxt('${session.id}')">📄 テキスト出力</button>
+          <button class="btn btn-purple" style="font-size:11px;height:28px;padding:0 10px" onclick="copySessionToGpt('${session.id}')">💬 GPTへコピー</button>
+          <button class="btn" style="font-size:11px;height:28px;padding:0 10px;color:var(--red);border-color:rgba(239,68,68,0.2);margin-left:auto" onclick="deleteSession('${session.id}')">🗑</button>
+        </div>`;
+      dayDiv.appendChild(card);
+    });
+    container.appendChild(dayDiv);
+  });
+}
+
+function restoreSession(id){
+  if(S.recording){ alert('録音中は履歴を開けません'); return; }
+  if(!confirm('現在の文字起こしを上書きして、この履歴を開きますか？')) return;
+  const sessions=loadAllSessions();
+  const session=sessions.find(s=>String(s.id)===String(id));
+  if(!session) return;
+
+  S.entries=session.entries||[];
+  S.chunks=session.chunks||[];
+  S.speakers=session.speakers||S.speakers;
+  S.seconds=session.seconds||0;
+  S.totalChars=session.totalChars||0;
+  S.currentChunkChars=0; S.currentChunkEntries=[];
+
+  document.getElementById('sessionName').value=session.title;
+  updateTimer();
+
+  const scroll=document.getElementById('tScroll');
+  scroll.innerHTML='';
+  S.entries.forEach(e=>renderEntry(e));
+
+  renderSpeakers();
+  renderChunks();
+  updateChunkProgress();
+  document.getElementById('entryBadge').textContent=S.entries.length;
+  document.getElementById('totalChars').textContent=S.totalChars.toLocaleString()+'字';
+
+  setView('transcript');
+  showToast('履歴を復元しました');
+}
+
+function exportSessionTxt(id){
+  const sessions=loadAllSessions();
+  const session=sessions.find(s=>String(s.id)===String(id));
+  if(!session) return;
+  let txt=`=== ECHO 会議記録 ===\n`;
+  txt+=`タイトル: ${session.title}\n日時: ${session.datetime}\n録音時間: ${session.duration}\n\n`;
+  txt+=`--- 文字起こし ---\n`;
+  session.entries.forEach(e=>{ txt+=`[${e.time}] ${session.speakers[e.sp]?.name||'不明'}: ${e.text}\n`; });
+  dlBlob(new Blob([txt],{type:'text/plain;charset=utf-8'}),`echo-${session.date}-${session.title}.txt`);
+}
+
+function copySessionToGpt(id){
+  const sessions=loadAllSessions();
+  const session=sessions.find(s=>String(s.id)===String(id));
+  if(!session) return;
+  const text=session.entries.map(e=>`[${e.time}] ${session.speakers[e.sp]?.name||'不明'}: ${e.text}`).join('\n');
+  const prompt=`以下の会議の文字起こしを、プロフェッショナルな議事録形式に整理してください。\n\n【セッション】${session.title}（${session.datetime}）\n\n【文字起こし】\n${text}`;
+  navigator.clipboard.writeText(prompt).then(()=>{
+    showToast('コピーしました → ChatGPTに貼り付けてください');
+    window.open('https://chatgpt.com','_blank');
+  });
+}
+
+function deleteSession(id){
+  if(!confirm('この履歴を削除しますか？')) return;
+  const sessions=loadAllSessions().filter(s=>String(s.id)!==String(id));
+  localStorage.setItem(HISTORY_KEY,JSON.stringify(sessions));
+  updateHistoryBadge();
+  renderHistoryList();
+  showToast('削除しました');
+}
+
+function clearAllHistory(){
+  if(!confirm('全ての履歴を削除しますか？この操作は取り消せません。')) return;
+  localStorage.removeItem(HISTORY_KEY);
+  updateHistoryBadge();
+  renderHistoryList();
+  showToast('全履歴を削除しました');
+}
+
+// ============================================================
+// BOOT
+// ============================================================
+init();
+</script>
+</body>
+</html>
